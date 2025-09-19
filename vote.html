@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Get Ready To Vote — CSE24</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Poppins:wght@700;900&display=swap" rel="stylesheet">
+
+<style>
+  :root{ --text:#e9eef6; --muted:#b8c0cc; }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{ margin:0; background:#000; color:var(--text); font-family:Inter,system-ui,Segoe UI,Roboto,Arial,sans-serif; overflow:hidden; -webkit-tap-highlight-color: transparent; }
+  canvas.webgl-bg{position:fixed; inset:0; z-index:0; display:block; pointer-events:none}
+
+  .center{
+    position:relative; z-index:1; height:100svh; display:grid; place-items:center; text-align:center; padding:20px;
+  }
+  h1{
+    font-family:Poppins,Inter,sans-serif; font-weight:900;
+    font-size:clamp(42px,8vw,120px); line-height:1.02; margin:0 0 8px;
+    letter-spacing:.6px; text-shadow:0 12px 60px rgba(0,0,0,.6);
+    transform:translateY(16px); opacity:0; animation:inUp .8s ease .1s forwards;
+  }
+  .date{
+    font-size:clamp(18px,3.6vw,36px); color:#ffdf7a; font-weight:800;
+    transform:translateY(12px); opacity:0; animation:inUp .8s ease .25s forwards;
+  }
+  .note{
+    margin-top:10px; color:var(--muted); font-size:clamp(14px,2.6vw,20px);
+    transform:translateY(12px); opacity:0; animation:inUp .8s ease .4s forwards;
+  }
+  .back{
+    position:fixed; top:16px; left:16px; z-index:2;
+    color:#111; background:#fff; border-radius:999px; text-decoration:none; font-weight:800;
+    padding:10px 14px; font-size:14px; letter-spacing:.4px; box-shadow:0 8px 24px rgba(0,0,0,.45);
+  }
+  .audio-btn{
+    position:fixed; right:14px; bottom:14px; z-index:5;
+    background:rgba(255,255,255,.9); color:#111; font-weight:800; border:none;
+    padding:10px 14px; border-radius:999px; box-shadow:0 10px 30px rgba(0,0,0,.5);
+    cursor:pointer; -webkit-tap-highlight-color: transparent;
+  }
+  @keyframes inUp { to { transform:none; opacity:1 } }
+</style>
+</head>
+<body>
+<canvas class="webgl-bg"></canvas>
+
+<a class="back" id="backLink" href="bindex.html">← Back</a>
+<audio id="bgm" src="https://raw.githubusercontent.com/BuruzL/WorkUse/main/chorki_Kaaktaak_only_audio.mp3" loop preload="auto" autoplay playsinline></audio>
+<button class="audio-btn" id="audioBtn" title="Play/Pause music">⏸️ Pause music</button>
+
+<div class="center">
+  <div>
+    <h1>Get Ready To Vote!</h1>
+    <div class="date">26 September, 2025</div>
+    <div class="note">Voting links will be provided to section GCs</div>
+  </div>
+</div>
+
+<script type="module">
+  import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js";
+
+  /* =====================================================
+     Reliable interactive animation: particle network + lines
+     ===================================================== */
+  const canvas = document.querySelector('.webgl-bg');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.setClearColor(0x000000, 1);
+
+  const scene = new THREE.Scene();
+  const cam = new THREE.OrthographicCamera(-innerWidth/2, innerWidth/2, innerHeight/2, -innerHeight/2, -10, 10);
+  scene.add(cam);
+
+  const COUNT = 140;
+  const SPEED = 28;
+  const CONNECT_DIST = 150;
+  const pos = new Float32Array(COUNT*3);
+  const vel = new Float32Array(COUNT*2);
+  for(let i=0;i<COUNT;i++){
+    pos[i*3]   = (Math.random()-0.5)*innerWidth;
+    pos[i*3+1] = (Math.random()-0.5)*innerHeight;
+    pos[i*3+2] = 0;
+    const a = Math.random()*Math.PI*2;
+    const s = SPEED*(0.4+Math.random()*0.6);
+    vel[i*2] = Math.cos(a)*s; vel[i*2+1] = Math.sin(a)*s;
+  }
+  const pGeo = new THREE.BufferGeometry();
+  pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const pMat = new THREE.PointsMaterial({ size: 3.2, color: 0xffffff });
+  const points = new THREE.Points(pGeo, pMat);
+  scene.add(points);
+
+  const maxSegs = COUNT*COUNT;
+  const linePos = new Float32Array(maxSegs*6);
+  const lGeo = new THREE.BufferGeometry();
+  lGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3));
+  const lMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent:true, opacity:0.45 });
+  const lines = new THREE.LineSegments(lGeo, lMat);
+  scene.add(lines);
+
+  const mouse = { x:0, y:0, tx:0, ty:0 };
+  addEventListener('pointermove', (e)=>{
+    mouse.tx = e.clientX - innerWidth/2;
+    mouse.ty = (innerHeight - e.clientY) - innerHeight/2;
+  }, {passive:true});
+
+  function resize(){
+    renderer.setSize(innerWidth, innerHeight);
+    cam.left = -innerWidth/2; cam.right = innerWidth/2;
+    cam.top = innerHeight/2; cam.bottom = -innerHeight/2;
+    cam.updateProjectionMatrix();
+  }
+  addEventListener('resize', resize);
+
+  const clock = new THREE.Clock();
+  (function animate(){
+    const dt = clock.getDelta();
+    mouse.x += (mouse.tx - mouse.x)*0.08;
+    mouse.y += (mouse.ty - mouse.y)*0.08;
+
+    const w = innerWidth/2, h = innerHeight/2;
+    for(let i=0;i<COUNT;i++){
+      let x = pos[i*3], y = pos[i*3+1];
+      const dx = mouse.x - x, dy = mouse.y - y;
+      const d = Math.hypot(dx, dy) + 0.001;
+      const ax = (dx/d) * 18, ay = (dy/d) * 18;
+      vel[i*2]   += ax*dt; vel[i*2+1] += ay*dt;
+      vel[i*2]   *= 0.995; vel[i*2+1] *= 0.995;
+      x += vel[i*2]*dt; y += vel[i*2+1]*dt;
+      if (x < -w){ x=-w; vel[i*2]*=-0.9; } if (x >  w){ x= w; vel[i*2]*=-0.9; }
+      if (y < -h){ y=-h; vel[i*2+1]*=-0.9; } if (y >  h){ y= h; vel[i*2+1]*=-0.9; }
+      pos[i*3]=x; pos[i*3+1]=y;
+    }
+    pGeo.attributes.position.needsUpdate = true;
+
+    let ptr = 0;
+    for(let i=0;i<COUNT;i++){
+      const xi = pos[i*3], yi = pos[i*3+1];
+      for(let j=i+1;j<COUNT;j++){
+        const xj = pos[j*3], yj = pos[j*3+1];
+        const dx = xi-xj, dy = yi-yj;
+        if (dx*dx + dy*dy < CONNECT_DIST*CONNECT_DIST){
+          linePos[ptr++] = xi; linePos[ptr++] = yi; linePos[ptr++] = 0;
+          linePos[ptr++] = xj; linePos[ptr++] = yj; linePos[ptr++] = 0;
+        }
+      }
+    }
+    lGeo.setDrawRange(0, ptr/3);
+    lGeo.attributes.position.needsUpdate = true;
+
+    renderer.render(scene, cam);
+    requestAnimationFrame(animate);
+  })();
+
+  /* ===== Music: autoplay + persist from index ===== */
+  const audio = document.getElementById('bgm');
+  const audioBtn = document.getElementById('audioBtn');
+  audio.volume = 0.6;
+
+  const params = new URLSearchParams(location.search);
+  const startT = Number(params.get('t') ?? localStorage.getItem('bgmTime') ?? 0);
+  const enabled = (params.get('m') ?? localStorage.getItem('bgmEnabled') ?? '1') === '1';
+  if (!isNaN(startT)) { audio.currentTime = Math.max(0, startT); }
+
+  if (enabled) {
+    audio.play().then(()=> audioBtn.textContent = '⏸️ Pause music').catch(()=>{
+      const kick = ()=>{ audio.play().finally(()=> audioBtn.textContent='⏸️ Pause music'); document.removeEventListener('pointerdown', kick); };
+      document.addEventListener('pointerdown', kick, {once:true});
+    });
+  } else {
+    audio.pause(); audioBtn.textContent = '🔊 Play music';
+  }
+
+  setInterval(()=>{ localStorage.setItem('bgmTime', String(Math.floor(audio.currentTime||0))); }, 1000);
+  window.addEventListener('beforeunload', ()=>{ 
+    localStorage.setItem('bgmTime', String(Math.floor(audio.currentTime||0)));
+    localStorage.setItem('bgmEnabled', audio.paused ? '0' : '1');
+  });
+
+  function toggleAudio(){
+    if(audio.paused){ audio.play().then(()=> audioBtn.textContent = '⏸️ Pause music'); localStorage.setItem('bgmEnabled','1'); }
+    else{ audio.pause(); audioBtn.textContent = '🔊 Play music'; localStorage.setItem('bgmEnabled','0'); }
+  }
+  audioBtn.addEventListener('click', toggleAudio);
+
+  // Back button: keep music/time when returning to index
+  const back = document.getElementById('backLink');
+  const setBackHref = ()=>{
+    const t = Math.floor(audio.currentTime||0);
+    const m = audio.paused ? 0 : 1;
+    back.href = `index.html?t=${t}&m=${m}`;
+  };
+  setBackHref();
+  back.addEventListener('click', setBackHref);
+</script>
+</body>
+</html>
